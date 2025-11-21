@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>CPU调度算法可视化 (Chart.js)</title>
+    <!-- 关键：使用 Chart.js 库，这个在您的环境下是可用的 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; min-height: 100vh; margin: 0; background-color: #f4f4f9; padding: 20px; box-sizing: border-box; }
+        #chart-container { width: 95%; max-width: 1200px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); border-radius: 8px; background-color: white; padding: 20px; margin-top: 20px;}
+        h1 { color: #333; margin-bottom: 20px; }
+        #metrics_table { margin-top: 30px; border-collapse: collapse; width: 95%; max-width: 1200px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); border-radius: 8px; overflow: hidden;}
+        #metrics_table th, #metrics_table td { border: 1px solid #ddd; padding: 12px; text-align: center; }
+        #metrics_table thead th { background-color: #007bff; color: white; position: sticky; top: 0; }
+        #metrics_table tbody tr:nth-child(even) { background-color: #f2f2f2; }
+    </style>
+</head>
+<body>
+    <h1>CPU调度甘特图</h1>
+    <div id="chart-container">
+        <canvas id="myGanttChart"></canvas>
+    </div>
+    <table id="metrics_table"></table>
+
+    <script type="text/javascript">
+        async function drawChart() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const resultId = urlParams.get('id');
+
+            if (!resultId) {
+                document.getElementById('chart-container').innerHTML = "<h1>错误: URL中缺少结果ID</h1>";
+                return;
+            }
+
+            try {
+                const response = await fetch(`/results/${resultId}`);
+                if (!response.ok) throw new Error(`无法获取模拟数据，状态码: ${response.status}`);
+
+                const resultData = await response.json();
+
+                if (!resultData.ganttChartData || !resultData.completedProcesses) {
+                    throw new Error("API返回数据格式不正确。");
+                }
+
+                // --- Chart.js 绘图逻辑 ---
+                const ctx = document.getElementById('myGanttChart').getContext('2d');
+
+                // 1. 准备数据
+                const labels = [...new Set(resultData.ganttChartData.map(d => d.process_id))].reverse();
+                const datasets = resultData.ganttChartData.map(item => {
+                    return {
+                        label: item.process_id,
+                        data: [{
+                            x: [item.start_time, item.end_time], // [开始时间, 结束时间]
+                            y: item.process_id
+                        }],
+                        backgroundColor: item.process_id === 'CPU 空闲' ? 'rgba(108, 117, 125, 0.7)' : `rgba(${Math.floor(Math.random() * 255)}, ${Math.floor(Math.random() * 255)}, ${Math.floor(Math.random() * 255)}, 0.7)`,
+                        borderWidth: 1,
+                        borderColor: 'rgba(0, 0, 0, 0.8)',
+                        barPercentage: 0.6,
+                    };
+                });
+
+                // 2. 配置图表
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: datasets
+                    },
+                    options: {
+                        indexAxis: 'y', // 将Y轴作为主轴，实现横向条形图
+                        responsive: true,
+                        plugins: {
+                            legend: {
+                                display: false // 不显示图例，因为每个条目都是一个数据集
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const start = context.raw.x[0];
+                                        const end = context.raw.x[1];
+                                        return `${context.dataset.label}: [${start}, ${end}] (时长: ${end - start})`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                title: {
+                                    display: true,
+                                    text: '时间单位'
+                                },
+                                min: 0
+                            },
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: '进程'
+                                }
+                            }
+                        }
+                    }
+                });
+
+                // 填充指标表格
+                const table = document.getElementById('metrics_table');
+                let tableHTML = `<thead><tr><th>进程ID</th><th>到达时间</th><th>服务时间</th><th>优先级</th><th>完成时间</th><th>周转时间</th><th>等待时间</th></tr></thead><tbody>`;
+                resultData.completedProcesses.forEach(p => {
+                    tableHTML += `<tr><td>${p.id}</td><td>${p.arrivalTime}</td><td>${p.burstTime}</td><td>${p.priority !== undefined ? p.priority : 'N/A'}</td><td>${p.completionTime}</td><td>${p.turnaroundTime}</td><td>${p.waitingTime}</td></tr>`;
+                });
+                tableHTML += `</tbody>`;
+                table.innerHTML = tableHTML;
+
+            } catch (error) {
+                console.error('详细错误信息:', error);
+                document.getElementById('chart-container').innerHTML = `<h1>加载图表失败: ${error.message}</h1><p>请按F12查看控制台获取更多信息。</p>`;
+            }
+        }
+
+        window.onload = drawChart;
+    </script>
+</body>
+</html>

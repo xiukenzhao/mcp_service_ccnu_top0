@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>页面置换算法可视化</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; padding: 20px; background-color: #f8f9fa; line-height: 1.6; }
+        h1, h2 { text-align: center; color: #343a40; }
+        #log-container { max-width: 900px; margin: auto; }
+        .step { border: 1px solid #dee2e6; border-radius: 8px; margin-bottom: 15px; padding: 15px; background: white; box-shadow: 0 2px 4px rgba(0,0,0,0.05); transition: transform 0.2s; }
+        .step:hover { transform: translateY(-3px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .step-header { font-size: 1.2em; font-weight: bold; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #eee; }
+        .status-hit { color: #28a745; font-weight: bold; }
+        .status-fault { color: #dc3545; font-weight: bold; }
+        .frames-container { margin-top: 10px; }
+        .frames-label { font-weight: 500; color: #495057; margin-bottom: 5px; }
+        .frames { display: flex; flex-wrap: wrap; gap: 10px; }
+        .frame { min-width: 50px; height: 50px; border: 2px solid #007bff; display: flex; justify-content: center; align-items: center; font-size: 1.5em; font-weight: bold; color: #0056b3; border-radius: 4px; background-color: #e9ecef; }
+        .action { margin-top: 10px; font-style: italic; color: #6c757d; background: #f8f9fa; padding: 8px; border-radius: 4px;}
+    </style>
+</head>
+<body>
+    <h1>页面置换算法可视化</h1>
+    <h2 id="faults-summary"></h2>
+    <div id="log-container"></div>
+    <script type="text/javascript">
+        async function fetchDataAndRender() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const resultId = urlParams.get('id');
+            if (!resultId) { return; }
+            try {
+                const response = await fetch(`/results/${resultId}`);
+                const data = await response.json();
+                document.getElementById('faults-summary').innerText = `总缺页次数: ${data.total_page_faults}`;
+                const container = document.getElementById('log-container');
+                container.innerHTML = '';
+                data.log.forEach((step, index) => {
+                    const stepDiv = document.createElement('div');
+                    stepDiv.className = 'step';
+                    const statusClass = step.status.includes('命中') ? 'status-hit' : 'status-fault';
+                    let headerHTML = `<div class="step-header">步骤 ${index + 1}: 请求页面 <span style="color: #007bff; font-size: 1.2em;">${step.page}</span> - <span class="${statusClass}">${step.status}</span></div>`;
+                    let framesHTML = '<div class="frames-container"><div class="frames-label">当前物理帧状态:</div><div class="frames">';
+                    step.frames_after.forEach(frame => { framesHTML += `<div class="frame">${frame}</div>`; });
+                    framesHTML += '</div></div>';
+                    let actionHTML = step.action ? `<div class="action">${step.action}</div>` : '';
+                    stepDiv.innerHTML = headerHTML + framesHTML + actionHTML;
+                    container.appendChild(stepDiv);
+                });
+            } catch (error) { console.error(error); }
+        }
+        window.onload = fetchDataAndRender;
+    </script>
+</body>
+</html>

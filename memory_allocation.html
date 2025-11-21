@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>连续内存分配可视化</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; padding: 20px; background-color: #f8f9fa; }
+        h1 { text-align: center; color: #343a40; }
+        .timeline { max-width: 1000px; margin: auto; }
+        .step { margin-bottom: 25px; padding: 15px; background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .step-info { font-size: 1.2em; font-weight: bold; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 2px solid #007bff; color: #343a40; }
+        .success { color: #28a745; }
+        .failure { color: #dc3545; }
+        .memory-container { display: flex; width: 100%; height: 60px; background-color: #e9ecef; border-radius: 5px; overflow: hidden; border: 1px solid #ced4da; }
+        .memory-block { height: 100%; display: flex; justify-content: center; align-items: center; color: white; font-weight: bold; text-align: center; box-sizing: border-box; border-right: 1px solid #fff; white-space: pre-wrap; font-size: 14px; }
+        .occupied { background-color: #007bff; }
+        .free { background-color: #6c757d; }
+    </style>
+</head>
+<body>
+    <h1>连续内存分配过程</h1>
+    <div id="timeline" class="timeline"></div>
+
+    <script>
+        async function fetchDataAndRender() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const resultId = urlParams.get('id');
+            if (!resultId) {
+                document.getElementById('timeline').innerHTML = '<h1>错误: URL中缺少结果ID</h1>';
+                return;
+            }
+
+            try {
+                const response = await fetch(`/results/${resultId}`);
+                const data = await response.json();
+                const timeline = document.getElementById('timeline');
+                timeline.innerHTML = '';
+
+                if (!data.log || !Array.isArray(data.log)) {
+                    throw new Error("API返回数据格式错误: 缺少 'log' 字段或 'log' 不是一个数组。");
+                }
+
+                const initialTotalSize = data.log[0].memory_state.reduce((sum, block) => sum + block.size, 0);
+
+                data.log.forEach(step => {
+                    const stepDiv = document.createElement('div');
+                    stepDiv.className = 'step';
+
+                    const successClass = step.success ? 'success' : 'failure';
+                    const successText = step.success ? '(成功)' : '(失败)';
+                    const infoDiv = document.createElement('div');
+                    infoDiv.className = 'step-info';
+                    infoDiv.innerHTML = `${step.step_info} <span class="${successClass}">${successText}</span>`;
+
+                    const container = document.createElement('div');
+                    container.className = 'memory-container';
+
+                    if (step.memory_state && Array.isArray(step.memory_state)) {
+                        const currentTotalSize = step.memory_state.reduce((sum, block) => sum + block.size, initialTotalSize > 0 ? initialTotalSize : 1);
+
+                        step.memory_state.forEach(block => {
+                            const blockDiv = document.createElement('div');
+                            // 使用 currentTotalSize 来计算百分比，防止总大小为0时除零错误
+                            const widthPercent = (block.size / (currentTotalSize || 1)) * 100;
+                            blockDiv.style.width = `${widthPercent}%`;
+
+                            // --- 核心修复在这里 ---
+                            // 增加防御性检查：确保 block.status 存在且是一个字符串
+                            let statusClass = 'free'; // 默认为 free
+                            if (block.status && typeof block.status === 'string' && block.status.startsWith('Occupied')) {
+                                statusClass = 'occupied';
+                            }
+
+                            blockDiv.className = `memory-block ${statusClass}`;
+                            blockDiv.innerText = `${block.id || '空闲'}\n${block.size}KB`;
+                            container.appendChild(blockDiv);
+                        });
+                    }
+
+                    stepDiv.appendChild(infoDiv);
+                    stepDiv.appendChild(container);
+                    timeline.appendChild(stepDiv);
+                });
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('timeline').innerHTML = `<h1>加载失败: ${error.message}</h1>`;
+            }
+        }
+        window.onload = fetchDataAndRender;
+    </script>
+</body>
+</html>

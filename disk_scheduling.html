@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>磁盘调度算法可视化</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; padding: 20px; text-align: center; background-color: #f8f9fa; }
+        h1, h2 { color: #343a40; }
+        #chart-container { width: 90%; max-width: 1000px; margin: 30px auto; padding: 20px; background: white; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.05); }
+    </style>
+</head>
+<body>
+    <h1>磁盘调度寻道轨迹</h1>
+    <h2 id="summary"></h2>
+    <div id="chart-container"><canvas id="myChart"></canvas></div>
+
+    <script>
+        async function fetchDataAndRender() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const resultId = urlParams.get('id');
+            if (!resultId) { return; }
+            try {
+                const response = await fetch(`/results/${resultId}`);
+                const data = await response.json();
+
+                document.getElementById('summary').innerText = `总寻道距离: ${data.total_movement}`;
+
+                new Chart(document.getElementById('myChart'), {
+                    type: 'line',
+                    data: {
+                        labels: data.seek_sequence.map((pos, index) => `${index}: (${pos})`),
+                        datasets: [{
+                            label: '磁头位置 (柱面号)',
+                            data: data.seek_sequence,
+                            borderColor: 'rgb(75, 192, 192)',
+                            backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                            fill: false,
+                            tension: 0,
+                            pointRadius: 5,
+                            pointBackgroundColor: 'rgb(75, 192, 192)'
+                        }]
+                    },
+                    options: {
+                        scales: {
+                            y: { title: { display: true, text: '柱面号' } },
+                            x: { title: { display: true, text: '寻道步骤' } }
+                        },
+                        plugins: { legend: { display: false } }
+                    }
+                });
+            } catch (error) { console.error(error); }
+        }
+        window.onload = fetchDataAndRender;
+    </script>
+</body>
+</html>
